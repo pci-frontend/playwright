@@ -5,13 +5,14 @@ const processEnv = { ...process.env };
 const targetJob = process.env.JOB ?? 'micro-video-portal-frontend';
 const targetEnv = process.env.ENV ?? '172.25.20.166';
 const targetBranch = process.env.GIT_BRANCH1 ?? 'origin/dev';
-const pollTimeoutMs = (process.env.POLL_TIMEOUT_MIN || 10) as number * 60 * 1000;
+const pollTimeoutMs = ((process.env.POLL_TIMEOUT_MIN || 10) as number) * 60 * 1000;
 
 /*
-  发送企业微信通知
+  发送通知
 */
 async function sendNotification(request: APIRequestContext, content: string) {
-  const notifyResponse = await request.post(
+  // 企业微信
+  const wxResponse = await request.post(
     'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=f47d8d4e-cca9-40e1-86f5-e533ab2ccd3f',
     {
       headers: {
@@ -25,9 +26,57 @@ async function sendNotification(request: APIRequestContext, content: string) {
       },
     }
   );
-  expect(notifyResponse.ok()).toBeTruthy();
-  const notifyResult = await notifyResponse.json();
-  expect(notifyResult.errcode).toBe(0);
+  expect(wxResponse.ok()).toBeTruthy();
+  const wxResult = await wxResponse.json();
+  expect(wxResult.errcode).toBe(0);
+
+  // 飞书
+  const fsResponse = await request.post(
+    'https://open.feishu.cn/open-apis/bot/v2/hook/d95e8aeb-9442-4833-83ea-5d91911f6385',
+    {
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      data: {
+        msg_type: 'interactive',
+        card: {
+          schema: '2.0',
+          config: {
+            update_multi: true,
+            style: {
+              text_size: {
+                normal_v2: {
+                  default: 'normal',
+                  pc: 'normal',
+                  mobile: 'heading',
+                },
+              },
+            },
+          },
+          body: {
+            direction: 'vertical',
+            horizontal_spacing: '8px',
+            vertical_spacing: '0px',
+            horizontal_align: 'left',
+            vertical_align: 'top',
+            padding: '8px 16px 8px 16px',
+            elements: [
+              {
+                tag: 'markdown',
+                content,
+                text_align: 'left',
+                text_size: 'normal_v2',
+                margin: '0px 0px 0px 0px',
+              },
+            ],
+          },
+        },
+      },
+    }
+  );
+  expect(fsResponse.ok()).toBeTruthy();
+  const fsResult = await fsResponse.json();
+  expect(fsResult.StatusCode).toBe(0);
 }
 
 /*
@@ -135,7 +184,7 @@ test.describe('jenkins module', () => {
     if (buildCompleted) {
       await sendNotification(
         request,
-        `<font color="info">Jenkins 构建成功 ([点击查看](${jenkinsUrl}))</font>\n
+        `<font color="green">Jenkins 构建成功 ([点击查看](${jenkinsUrl}))</font>\n
 任务：${targetJob}
 环境：${targetEnv || '--'}
 分支：${targetBranch || '--'}`
@@ -143,7 +192,7 @@ test.describe('jenkins module', () => {
     } else {
       await sendNotification(
         request,
-        `<font color="warning">Jenkins 构建失败 ([点击查看](${jenkinsUrl}))</font>\n
+        `<font color="red">Jenkins 构建失败 ([点击查看](${jenkinsUrl}))</font>\n
 任务：${targetJob}
 环境：${targetEnv || '--'}
 分支：${targetBranch || '--'}`
